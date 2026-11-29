@@ -376,6 +376,8 @@ struct CameraRow: View {
             }
             .help("The switcher input this camera is plugged into")
             if camera.proto != .canonXC {
+                NDIPicker(selection: camera.ndi, none: "No picture") { camera.ndi = $0 }
+                    .help("The camera's own NDI stream, shown as its live picture")
                 MenuField(text: "Count from \(camera.firstPreset)", width: 130) {
                     Button("Count from 0") { camera.firstPreset = 0 }
                     Button("Count from 1") { camera.firstPreset = 1 }

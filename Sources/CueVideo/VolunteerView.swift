@@ -879,41 +879,70 @@ struct TrackingBadge: View {
     }
 }
 
-/// With no switcher: the cameras, one button each. The one picked is what the joystick, zoom,
-/// exposure and saved shots act on.
+/// With no switcher: the picked camera's live picture, and a button for each camera. The one
+/// picked is what the joystick, zoom, exposure and saved shots act on.
 struct CameraPicker: View {
     @EnvironmentObject var ptz: PTZController
+    @EnvironmentObject var store: ConfigStore
 
     var body: some View {
         let cams = ptz.cameras.filter { !$0.host.isEmpty }
-        VStack(alignment: .leading, spacing: T.s3) {
-            Text("Cameras").panelLabel()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: T.s3) {
-                    ForEach(cams) { c in
-                        let picked = ptz.selected == c.id
-                        let up = ptz.online.contains(c.id)
-                        Button { ptz.selected = c.id } label: {
-                            VStack(spacing: T.s2) {
-                                Image(systemName: up ? "video.fill" : "video.slash").font(.system(size: 28, weight: .semibold))
-                                Text(c.name).font(.sans(16, .bold)).lineLimit(1)
-                                Text(up ? "Answering" : "Not answering").font(.sans(11, .semibold))
-                                    .foregroundStyle(up ? T.inkSubtle : T.warning)
-                            }
-                            .foregroundStyle(picked ? T.ink : T.inkMuted)
-                            .frame(width: 170, height: 120)
-                            .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceSunken))
-                            .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(picked ? T.preview : T.line, lineWidth: picked ? 3 : 1))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Control \(c.name)")
-                    }
+        HStack(alignment: .top, spacing: T.s3) {
+            picture
+            VStack(alignment: .leading, spacing: T.s2) {
+                Text("Cameras").panelLabel()
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: T.s2) { ForEach(cams) { button($0) } }
                 }
             }
-            Spacer(minLength: 0)
+            .frame(width: 200)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { if ptz.current == nil || ptz.current?.host.isEmpty == true { ptz.selected = cams.first?.id } }
+    }
+
+    @ViewBuilder var picture: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: T.rMD).fill(Color.black)
+            if let c = ptz.current, CameraPicture.of(c, store) != nil {
+                CameraVideo(camera: c).id(c.id)
+            } else if let c = ptz.current {
+                Text("No picture for \(c.name).\nPick its NDI stream in Setup, next to the camera.")
+                    .font(.sans(14, .semibold)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: T.rMD))
+        .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(T.preview, lineWidth: 2))
+        .overlay(alignment: .topLeading) {
+            if let c = ptz.current {
+                Text(c.name).font(.sans(13, .bold)).foregroundStyle(T.onAction)
+                    .padding(.horizontal, T.s2).frame(height: 22)
+                    .background(RoundedRectangle(cornerRadius: T.rSM).fill(T.preview)).padding(T.s2)
+            }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    func button(_ c: PTZCamera) -> some View {
+        let picked = ptz.selected == c.id
+        let up = ptz.online.contains(c.id)
+        return Button { ptz.selected = c.id } label: {
+            HStack(spacing: T.s2) {
+                Image(systemName: up ? "video.fill" : "video.slash").font(.system(size: 16, weight: .semibold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.name).font(.sans(15, .bold)).lineLimit(1)
+                    Text(up ? "Answering" : "Not answering").font(.sans(11, .semibold))
+                        .foregroundStyle(up ? T.inkSubtle : T.warning)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(picked ? T.ink : T.inkMuted)
+            .padding(.horizontal, T.s3).frame(height: 52)
+            .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceSunken))
+            .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(picked ? T.preview : T.line, lineWidth: picked ? 3 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Control \(c.name)")
     }
 }
