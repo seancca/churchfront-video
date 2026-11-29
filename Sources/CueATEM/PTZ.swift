@@ -47,9 +47,12 @@ public struct PTZCamera: Codable, Identifiable, Hashable {
     /// The order the camera's own presets are shown in, by preset number. Ones not listed
     /// come after, by number.
     public var presetOrder: [Int] = []
+    /// The camera's own NDI stream, named exactly as it appears on the network, for its live
+    /// picture. Needed when there's no switcher input to hang a picture on.
+    public var ndi: String?
     public init() {}
 
-    private enum Keys: String, CodingKey { case id, name, host, port, proto, atemInput, firstPreset, presetNames, shots, presetOrder }
+    private enum Keys: String, CodingKey { case id, name, host, port, proto, atemInput, firstPreset, presetNames, shots, presetOrder, ndi }
 
     /// Lenient, so a camera can be written by hand (or by Claude) in the config file:
     /// only `host` is needed, everything else has a sensible default. The port follows
@@ -66,6 +69,7 @@ public struct PTZCamera: Codable, Identifiable, Hashable {
         presetNames = try c.decodeIfPresent([Int: String].self, forKey: .presetNames) ?? [:]
         shots = try c.decodeIfPresent([PTZShot].self, forKey: .shots) ?? []
         presetOrder = try c.decodeIfPresent([Int].self, forKey: .presetOrder) ?? []
+        ndi = try c.decodeIfPresent(String.self, forKey: .ndi)
     }
 }
 

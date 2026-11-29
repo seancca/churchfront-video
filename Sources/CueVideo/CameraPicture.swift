@@ -3,7 +3,7 @@ import Combine
 import CueATEM
 
 /// Where a camera's live picture comes from: a Canon's own HTTP preview, or, for any other
-/// camera, the NDI picture set for its switcher input (the camera's own NDI stream, say).
+/// camera, the NDI stream set on the camera itself, else the NDI picture set for its switcher input.
 /// Auto tracking, snapshots and the camera's tile all read whichever one this gives.
 enum CameraPicture {
     case canon(PTZCamera)
@@ -11,6 +11,7 @@ enum CameraPicture {
 
     static func of(_ c: PTZCamera, _ store: ConfigStore = Booth.shared.store) -> CameraPicture? {
         if c.proto == .canonXC { return c.host.isEmpty ? nil : .canon(c) }
+        if let n = c.ndi, !n.isEmpty { return .ndi(n) }
         return store.ndi(c.atemInput).map { .ndi($0) }
     }
 
