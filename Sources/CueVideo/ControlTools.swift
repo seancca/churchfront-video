@@ -540,9 +540,8 @@ enum ControlTools {
             else if let i = try? source(v), let hit = ptz.cameras.first(where: { $0.atemInput == i }) { c = hit }
             else { throw fail("No camera called \(v). Cameras: \(ptz.cameras.map(\.name).joined(separator: ", ")).") }
         } else {
-            let next = atem.state.preview[booth.me]
-            guard let hit = ptz.cameras.first(where: { $0.atemInput == next && !$0.host.isEmpty }) else {
-                throw fail("No camera is on Next. Name one with camera.")
+            guard let hit = booth.cameraOnNext else {
+                throw fail(booth.cameraOnly ? "No camera is selected. Name one with camera." : "No camera is on Next. Name one with camera.")
             }
             c = hit
         }

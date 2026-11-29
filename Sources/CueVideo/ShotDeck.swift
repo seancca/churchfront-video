@@ -108,7 +108,10 @@ struct ShotDeck: View {
 
     var cams: [PTZCamera] { ptz.cameras.filter { !$0.host.isEmpty } }
     func onLive(_ c: PTZCamera) -> Bool { c.atemInput.map { (atem.state.tally[$0] ?? 0) & 1 != 0 } ?? false }
-    func onNext(_ c: PTZCamera) -> Bool { c.atemInput != nil && c.atemInput == atem.state.preview[booth.me] }
+    func onNext(_ c: PTZCamera) -> Bool {
+        if booth.cameraOnly { return c.id == ptz.selected }
+        return c.atemInput != nil && c.atemInput == atem.state.preview[booth.me]
+    }
 
     var shown: PTZCamera? {
         if let id = viewingLive, let c = cams.first(where: { $0.id == id }), onLive(c) { return c }
@@ -125,7 +128,7 @@ struct ShotDeck: View {
                 grid(c)
                 pager(c)
             } else {
-                note("Put a camera on Next to see its shots. Tap a camera above.")
+                note(booth.cameraOnly ? "Pick a camera above to see its shots." : "Put a camera on Next to see its shots. Tap a camera above.")
             }
         }
         .onChange(of: atem.state.preview[booth.me]) { _, _ in viewingLive = nil }
