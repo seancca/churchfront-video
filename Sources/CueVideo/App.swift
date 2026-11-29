@@ -30,8 +30,15 @@ final class Booth: ObservableObject {
     /// Opens a page of the Engineer view.
     func show(_ s: EngineerSection) { section = s; view = .engineer }
 
-    /// The camera on Next, which the camera controls and the Camera menu act on.
+    /// No switcher address but at least one camera: the booth runs the cameras on their own.
+    /// The Operator view opens without an ATEM, and the camera controls act on the camera picked
+    /// in the camera row instead of the one on Next. Entering a switcher address turns it off.
+    var cameraOnly: Bool { atem.host.isEmpty && ptz.cameras.contains { !$0.host.isEmpty } }
+
+    /// The camera on Next, which the camera controls and the Camera menu act on. With no
+    /// switcher, the selected camera.
     var cameraOnNext: PTZCamera? {
+        if cameraOnly { return ptz.current.flatMap { $0.host.isEmpty ? nil : $0 } }
         let next = atem.state.preview[me]
         return ptz.cameras.first { $0.atemInput == next && !$0.host.isEmpty }
     }
@@ -64,9 +71,8 @@ final class Booth: ObservableObject {
         if e.modifierFlags.contains(.command) { return false }
         let arrows: [UInt16: (Double, Double)] = [123: (-0.6, 0), 124: (0.6, 0), 125: (0, -0.6), 126: (0, 0.6)]
         if let a = arrows[e.keyCode] {
-            // Only the camera on Next moves, as with the joystick.
-            let next = atem.state.preview[me]
-            guard ptz.cameras.contains(where: { $0.atemInput == next && $0.id == ptz.selected }) else {
+            // Only the camera on Next moves, as with the joystick (with no switcher, the selected one).
+            guard let target = cameraOnNext, target.id == ptz.selected else {
                 heldArrows.removeAll(); ptz.stopDrive(); return true
             }
             if down { heldArrows.insert(e.keyCode) } else { heldArrows.remove(e.keyCode) }
@@ -78,8 +84,8 @@ final class Booth: ObservableObject {
         }
         guard down, !e.isARepeat else { return down }
         switch e.keyCode {
-        case 49: atem.cut(me: me); return true
-        case 36, 76: atem.auto(me: me); return true
+        case 49 where !cameraOnly: atem.cut(me: me); return true
+        case 36 where !cameraOnly, 76 where !cameraOnly: atem.auto(me: me); return true
         default: break
         }
         // Q W E R T / A S D F G: the shot deck's tiles, for the camera on Next. [ and ] turn its page.

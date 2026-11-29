@@ -14,12 +14,16 @@ struct VolunteerView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: T.s3) {
-                HStack(spacing: T.s3) {
-                    BusMonitor(title: "Next", input: atem.state.preview[booth.me], color: T.preview)
-                    BusMonitor(title: "Live", input: atem.state.program[booth.me], color: T.program)
+                if booth.cameraOnly {
+                    CameraPicker().frame(maxHeight: .infinity)
+                } else {
+                    HStack(spacing: T.s3) {
+                        BusMonitor(title: "Next", input: atem.state.preview[booth.me], color: T.preview)
+                        BusMonitor(title: "Live", input: atem.state.program[booth.me], color: T.program)
+                    }
+                    .frame(maxHeight: .infinity)
+                    SourceRow()
                 }
-                .frame(maxHeight: .infinity)
-                SourceRow()
             }
             .padding(T.s4)
             Rectangle().fill(T.line).frame(height: 1)
@@ -43,7 +47,9 @@ struct VolunteerView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 FramePanel().fixedSize()
-                TakePanel().frame(width: 250).frame(maxWidth: .infinity, alignment: .leading)
+                if !booth.cameraOnly {
+                    TakePanel().frame(width: 250).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(T.s4)
             .frame(height: 290)
@@ -279,10 +285,7 @@ struct FramePanel: View {
     @EnvironmentObject var store: ConfigStore
 
     /// The camera on Next, if Next is a camera.
-    var target: PTZCamera? {
-        guard let i = atem.state.preview[booth.me] else { return nil }
-        return ptz.cameras.first { $0.atemInput == i && !$0.host.isEmpty }
-    }
+    var target: PTZCamera? { booth.cameraOnNext }
 
     var body: some View {
         VStack(alignment: .leading, spacing: T.s3) {
@@ -307,7 +310,7 @@ struct FramePanel: View {
             CameraSpeedDial()
             .overlay {
                 if target == nil {
-                    Text("Put a camera on Next to frame it")
+                    Text(booth.cameraOnly ? "Pick a camera to frame it" : "Put a camera on Next to frame it")
                         .font(.sans(13, .semibold)).foregroundStyle(T.ink)
                         .padding(.horizontal, T.s3).padding(.vertical, T.s2)
                         .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceRaised))
@@ -353,15 +356,15 @@ struct NextCameraHeader: View {
 
     var body: some View {
         let next = atem.state.preview[booth.me]
-        let cam = ptz.cameras.first { $0.atemInput == next && !$0.host.isEmpty }
+        let cam = booth.cameraOnNext
         HStack(spacing: T.s2) {
             Image(systemName: cam == nil ? "video.slash" : "video.fill").font(.system(size: 13, weight: .semibold))
-            Text(cam?.name ?? "No camera on Next").font(.sans(16, .bold))
+            Text(cam?.name ?? (booth.cameraOnly ? "Pick a camera" : "No camera on Next")).font(.sans(16, .bold))
             if cam != nil {
-                Text("ON NEXT").font(.sans(10, .bold)).tracking(1).foregroundStyle(T.onAction)
+                Text(booth.cameraOnly ? "SELECTED" : "ON NEXT").font(.sans(10, .bold)).tracking(1).foregroundStyle(T.onAction)
                     .padding(.horizontal, 6).frame(height: 18)
                     .background(RoundedRectangle(cornerRadius: T.rSM).fill(T.preview))
-            } else {
+            } else if !booth.cameraOnly {
                 Text(store.label(next, atem.state)).font(.sans(13)).foregroundStyle(T.inkSubtle)
             }
         }
@@ -369,7 +372,8 @@ struct NextCameraHeader: View {
         .padding(.horizontal, T.s3).frame(height: 32)
         .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceSunken))
         .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(cam == nil ? T.line : T.preview, lineWidth: cam == nil ? 1 : 2))
-        .help("Exposure and saved shots below act on the camera that's on Next.")
+        .help(booth.cameraOnly ? "Exposure and saved shots below act on the selected camera."
+                               : "Exposure and saved shots below act on the camera that's on Next.")
     }
 }
 
@@ -379,10 +383,7 @@ struct ExposurePanel: View {
     @EnvironmentObject var atem: ATEMClient
     @EnvironmentObject var ptz: PTZController
 
-    var target: PTZCamera? {
-        guard let i = atem.state.preview[booth.me] else { return nil }
-        return ptz.cameras.first { $0.atemInput == i && !$0.host.isEmpty }
-    }
+    var target: PTZCamera? { booth.cameraOnNext }
 
     var body: some View {
         VStack(alignment: .leading, spacing: T.s3) {
@@ -393,7 +394,7 @@ struct ExposurePanel: View {
                     ExposureShots(camera: t)
                 }
             } else {
-                Text(target == nil ? "Put a camera on Next" : "Not available for this camera")
+                Text(target == nil ? (booth.cameraOnly ? "Pick a camera" : "Put a camera on Next") : "Not available for this camera")
                     .font(.sans(12)).foregroundStyle(T.inkSubtle).frame(width: 200, alignment: .leading)
             }
         }
@@ -875,5 +876,44 @@ struct TrackingBadge: View {
         }
         .buttonStyle(PressStyle())
         .help("Stop auto tracking")
+    }
+}
+
+/// With no switcher: the cameras, one button each. The one picked is what the joystick, zoom,
+/// exposure and saved shots act on.
+struct CameraPicker: View {
+    @EnvironmentObject var ptz: PTZController
+
+    var body: some View {
+        let cams = ptz.cameras.filter { !$0.host.isEmpty }
+        VStack(alignment: .leading, spacing: T.s3) {
+            Text("Cameras").panelLabel()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: T.s3) {
+                    ForEach(cams) { c in
+                        let picked = ptz.selected == c.id
+                        let up = ptz.online.contains(c.id)
+                        Button { ptz.selected = c.id } label: {
+                            VStack(spacing: T.s2) {
+                                Image(systemName: up ? "video.fill" : "video.slash").font(.system(size: 28, weight: .semibold))
+                                Text(c.name).font(.sans(16, .bold)).lineLimit(1)
+                                Text(up ? "Answering" : "Not answering").font(.sans(11, .semibold))
+                                    .foregroundStyle(up ? T.inkSubtle : T.warning)
+                            }
+                            .foregroundStyle(picked ? T.ink : T.inkMuted)
+                            .frame(width: 170, height: 120)
+                            .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceSunken))
+                            .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(picked ? T.preview : T.line, lineWidth: picked ? 3 : 1))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Control \(c.name)")
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { if ptz.current == nil || ptz.current?.host.isEmpty == true { ptz.selected = cams.first?.id } }
     }
 }

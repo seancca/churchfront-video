@@ -14,7 +14,7 @@ struct ContentView: View {
                 // Reachable before the switcher is found too: Setup is where its address goes.
                 EngineerView()
                     .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
-            } else if booth.connectedOnce || atem.link == .online {
+            } else if booth.connectedOnce || atem.link == .online || booth.cameraOnly {
                 VolunteerView()
                     .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
             } else {
@@ -260,6 +260,12 @@ struct ConnectView: View {
             case .offline(let why): Text(why).foregroundStyle(T.danger)
             default: EmptyView()
             }
+            // Churches with PTZ cameras and no ATEM run the cameras on their own.
+            Button(action: noSwitcher) {
+                Text("No switcher? Use PTZ cameras only").font(.sans(14, .semibold)).foregroundStyle(T.accent)
+            }
+            .buttonStyle(.plain).padding(.top, T.s2)
+            .help("Run the joystick, saved shots and presets without an ATEM. Add a switcher address in Setup any time.")
             Spacer()
         }
         .font(.sans(14))
@@ -268,5 +274,13 @@ struct ConnectView: View {
 
     func go() {
         Booth.shared.store.update { $0.atemHost = host.trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// Clears the switcher address. With cameras set up, the Operator view opens on them;
+    /// without any yet, Setup opens so they can be added.
+    func noSwitcher() {
+        let b = Booth.shared
+        b.store.update { $0.atemHost = "" }
+        if !b.ptz.cameras.contains(where: { !$0.host.isEmpty }) { b.show(.setup) }
     }
 }
